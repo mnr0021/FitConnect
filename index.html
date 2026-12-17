@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>FitConnect</title>
+<meta name="claude:search" content="FitConnect is a fitness trainer marketplace app. Find a coach, book a consultation slot, cancel bookings, and add or verify trainers. Data is saved in your browser; starting trainers are samples.">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#f1f4f6;--card:#fff;--ink:#141a2e;--mute:#566079;--line:#d5dbe5;--blue:#2440d8;--on:#fff;--tag:#e4f222;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#10142a;--card:#1a2040;--ink:#eef0f8;--mute:#a7aec8;--line:#333b63;--blue:#93a4ff;--on:#10142a}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#10142a;--card:#1a2040;--ink:#eef0f8;--mute:#a7aec8;--line:#333b63;--blue:#93a4ff;--on:#10142a}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:16px}
+h1,h2,h3{font-family:'Barlow Condensed',Impact,sans-serif;line-height:1.05;margin:0 0 8px}
+h1{font-size:2.8rem}h2{font-size:1.8rem}h3{font-size:1.4rem}
+p{margin:0 0 8px}.m{color:var(--mute)}
+nav{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}
+button,input,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 12px}
+input,select,textarea{width:100%;margin-bottom:8px}
+button{cursor:pointer;font-weight:600}
+button.p,button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:var(--on)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+article{background:var(--card);border-left:6px solid var(--blue);border-radius:4px 14px 14px 4px;padding:14px;margin-bottom:12px}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+.tag{background:var(--tag);color:#141a2e;border-radius:4px;padding:0 6px;font-size:.85rem}
+.slots{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+#msg{font-weight:600;color:var(--blue)}
+</style>
+</head>
+<body>
+<main>
+<h1>FitConnect</h1>
+<p class="m">Find your coach and book a consultation.</p>
+<nav id="nav"></nav>
+<p id="msg" role="status"></p>
+<div id="view"></div>
+</main>
+<script>
+const KEY='fitconnect-v1';
+const seed={trainers:[
+{id:'a',name:'Ananya Rao',spec:'Strength training',bio:'Beginner-friendly barbell and dumbbell coaching.',fee:600,ok:true,demo:true},
+{id:'b',name:'Vikram Shetty',spec:'Weight loss',bio:'Sustainable routines that fit a busy schedule.',fee:500,ok:true,demo:true},
+{id:'c',name:'Meera Iyer',spec:'Yoga and mobility',bio:'Flexibility, posture and breathing practice.',fee:450,ok:true,demo:true}],bookings:[],users:{},user:null,stories:[
+{id:'s1',name:'Sample: Priya',title:'From no routine to three days a week',text:'An illustrative story. I started with short sessions and built the habit slowly.',ok:true},
+{id:'s2',name:'Sample: Arjun',title:'My first full push-up',text:'An illustrative story. Practising incline push-ups with a coach helped me progress.',ok:true}]};
+let db=seed,tab='Coaches',pick=null,q='',day='',time='';
+try{db={...seed,...JSON.parse(localStorage.getItem(KEY))}}catch(e){}
+let paying=null;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+function save(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){say('Couldn’t save on this device.')}}
+function say(t){$('msg').textContent=t}
+function go(t){tab=t;pick=paying=null;say('');draw()}
+function fmt(t){return new Date(t).toLocaleString('en-IN',{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})}
+function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+const taken=(id,at)=>db.bookings.some(b=>b.tid===id&&b.at===at&&b.status!=='Cancelled');
+function cards(){
+ const l=db.trainers.filter(t=>t.ok&&(t.name+' '+t.spec).toLowerCase().includes(q.toLowerCase()));
+ return l.map(t=>`<article><div class="row"><h3>${esc(t.name)}</h3>${t.demo?'<span class="tag">Sample profile</span>':''}</div><p><b>${esc(t.spec)}</b></p><p class="m">${esc(t.bio)}</p><div class="row"><b>₹${esc(t.fee)} per consultation</b><button class="p" onclick="pick='${t.id}';day=time='';say('');draw()">Book</button></div></article>`).join('')||'<p>No coaches match. Try another name or specialty.</p>'}
+const me=()=>db.users[db.user];
+async function hash(t){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+function login(){
+ return `<h2>Log in or sign up</h2><p class="m">Demo login, saved only in this browser. Don’t reuse a real password.</p><input id="un" placeholder="Name (new accounts only)" maxlength="100"><input id="ue" type="email" placeholder="Email"><input id="up" type="password" placeholder="Password (8 or more characters)"><button class="p" onclick="auth(false)">Log in</button> <button onclick="auth(true)">Create account</button>`}
+async function auth(isNew){
+ const name=$('un').value.trim(),email=$('ue').value.trim().toLowerCase(),pw=$('up').value;
+ if(!/^\S+@\S+\.\S+$/.test(email)||pw.length<8)return say('Enter a valid email and a password of 8 or more characters.');
+ const u=db.users[email];
+ if(isNew){if(u)return say('That account exists. Log in instead.');if(!name)return say('Enter your name.');const salt=crypto.randomUUID();db.users[email]={name,salt,hash:await hash(salt+pw)}}
+ else if(!u||u.hash!==await hash(u.salt+pw))return say('Email or password is wrong.');
+ db.user=email;save();say('You’re logged in.');draw()}
+function logout(){db.user=null;save();go('Coaches')}
+function payBox(b){const fee=db.trainers.find(t=>t.id===b.tid)?.fee;
+ if(b.paid)return '<p><b>Paid (demo)</b></p>';
+ if(b.status==='Cancelled')return '';
+ if(paying!==b.id)return `<p><button class="p" onclick="paying='${b.id}';draw()">Pay ₹${esc(fee)}</button></p>`;
+ return `<p>Demo checkout: no money is charged.</p><select aria-label="Payment method"><option>UPI</option><option>Card</option><option>Net banking</option></select><p><button class="p" onclick="pay('${b.id}')">Complete demo payment</button></p>`}
+function pay(id){db.bookings.find(b=>b.id===id).paid=true;paying=null;save();draw();say('Demo payment recorded.')}
+function stories(){
+ return `<h2>Transformation stories</h2>`+db.stories.filter(x=>x.ok).map(x=>`<article><h3>${esc(x.title)}</h3><p>${esc(x.text)}</p><p class="m">${esc(x.name)}</p></article>`).join('')+(db.user?`<h2>Share yours</h2><input id="st" placeholder="Title" maxlength="100"><textarea id="sx" placeholder="Your story" maxlength="2000"></textarea><label><input type="checkbox" id="sc" style="width:auto"> I agree to show this story with my name</label><p><button class="p" onclick="share()">Send for approval</button></p>`:'<p>Log in to share your story.</p>')}
+function share(){const title=$('st').value.trim(),text=$('sx').value.trim();
+ if(!title||!text||!$('sc').checked)return say('Add a title and story, then tick the consent box.');
+ db.stories.push({id:'s'+Date.now(),name:me().name,title,text,ok:false});save();draw();say('Story sent. Approve it under Manage.')}
+function approve(id){const x=db.stories.find(y=>y.id===id);x.ok=!x.ok;save();draw()}
+function booking(){
+ const t=db.trainers.find(x=>x.id===pick),days=[...Array(7)].map((_,i)=>{const d=new Date();d.setDate(d.getDate()+i+1);return d});
+ day=day||iso(days[0]);
+ return `<button onclick="go('Coaches')">Back to coaches</button><h2 style="margin-top:14px">Book ${esc(t.name)}</h2><p>Pick a day</p><div class="slots">${days.map(d=>`<button aria-pressed="${iso(d)===day}" onclick="day='${iso(d)}';time='';keep()">${d.toLocaleDateString('en-IN',{weekday:'short',day:'numeric'})}</button>`).join('')}</div><p>Pick a time</p><div class="slots">${['06:00','07:00','08:00','17:00','18:00','19:00'].map(h=>`<button aria-pressed="${h===time}" ${taken(pick,day+'T'+h)?'disabled style="opacity:.4;text-decoration:line-through"':''} onclick="time='${h}';keep()">${h}</button>`).join('')}</div><input id="cn" placeholder="Your name" maxlength="100" value="${esc(me().name)}"><input id="ce" type="email" aria-label="Your email" value="${esc(db.user)}" readonly><button class="p" onclick="book()">Request booking</button>`}
+function keep(){const n=$('cn').value,e=$('ce').value;draw();$('cn').value=n;$('ce').value=e}
+function book(){
+ const name=$('cn').value.trim(),email=$('ce').value.trim(),at=day+'T'+time;
+ if(!time)return say('Pick a time first.');
+ if(!name||!/^\S+@\S+\.\S+$/.test(email))return say('Enter your name and a valid email.');
+ if(taken(pick,at))return say('That slot is taken. Pick another.');
+ db.bookings.push({id:'b'+Date.now(),tid:pick,name,email,at,status:'Pending'});save();go('My bookings');say('Booking requested.')}
+function setB(id,s){db.bookings.find(b=>b.id===id).status=s;save();draw();say('Booking '+s.toLowerCase()+'.')}
+function bookings(){
+ return db.bookings.filter(b=>b.email.toLowerCase()===db.user).sort((a,b)=>a.at.localeCompare(b.at)).map(b=>`<article><h3>${esc(db.trainers.find(t=>t.id===b.tid)?.name||'Coach')}</h3><p>${fmt(b.at)}</p><p class="m">${esc(b.name)}, ${esc(b.email)}</p>${payBox(b)}<div class="row"><span class="tag">${b.status}</span><span>${b.status==='Pending'?`<button onclick="setB('${b.id}','Confirmed')">Confirm</button> `:''}${b.status!=='Cancelled'?`<button onclick="setB('${b.id}','Cancelled')">Cancel booking</button>`:''}</span></div></article>`).join('')||'<p>No bookings yet. Choose a coach to book your first slot.</p>'}
+function manage(){
+ return `<h2>Approve stories</h2>`+db.stories.map(x=>`<article class="row"><span><b>${esc(x.title)}</b><br><span class="m">${esc(x.text)}</span></span><button onclick="approve('${x.id}')">${x.ok?'Hide':'Approve'}</button></article>`).join('')+`<h2>Add a trainer</h2><input id="tn" placeholder="Name" maxlength="100"><input id="ts" placeholder="Specialty" maxlength="100"><textarea id="tb" placeholder="Short bio" maxlength="1000"></textarea><input id="tf" type="number" min="0" placeholder="Fee in ₹"><button class="p" onclick="add()">Add trainer</button><h2 style="margin-top:20px">Verify trainers</h2>`+db.trainers.map(t=>`<article class="row"><span><b>${esc(t.name)}</b><br><span class="m">${t.ok?'Visible in Coaches':'Waiting for verification'}</span></span><button onclick="verify('${t.id}')">${t.ok?'Hide':'Verify'}</button></article>`).join('')}
+function add(){
+ const name=$('tn').value.trim(),spec=$('ts').value.trim(),bio=$('tb').value.trim(),f=$('tf').value;
+ if(!name||!spec||!bio||f===''||+f<0)return say('Fill in every field with a fee of 0 or more.');
+ db.trainers.unshift({id:'t'+Date.now(),name,spec,bio,fee:+f,ok:false});save();draw();say('Trainer added. Verify them below.')}
+function verify(id){const t=db.trainers.find(x=>x.id===id);t.ok=!t.ok;save();draw()}
+function draw(){
+ $('nav').innerHTML=['Coaches','Stories','My bookings','Manage',db.user?'Account':'Log in'].map(n=>`<button aria-pressed="${n===tab}" onclick="go('${n}')">${n}</button>`).join('');
+ const locked=!db.user&&(pick||['My bookings','Manage','Log in'].includes(tab));
+ $('view').innerHTML=locked?login():pick?booking():tab==='Coaches'?`<input id="q" type="search" aria-label="Search coaches" placeholder="Search name or specialty" value="${esc(q)}" oninput="q=this.value;$('list').innerHTML=cards()"><div id="list">${cards()}</div>`:tab==='Stories'?stories():tab==='My bookings'?bookings():tab==='Manage'?manage():db.user?`<h2>${esc(me().name)}</h2><p>${esc(db.user)}</p><button onclick="logout()">Log out</button>`:''}
+draw();
+</script>
+</body>
+</html>
